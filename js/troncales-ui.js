@@ -66,7 +66,7 @@ const r=t=>String(t??"").replace(/[&<>"']/g,p=>({"&":"&amp;","<":"&lt;",">":"&gt
         <button class="sv-btn" data-gall="0" style="padding:4px 10px;font-size:12px"><span class="material-symbols-outlined">unfold_less</span>Contraer todo</button>
       </div>`:"",be=typeof l.note=="function"?l.note(d):l.note||"";t.innerHTML=`<div class="sv-view">
       ${se()}
-      ${l.banner?l.banner(_,P):""}
+      ${l.banner?l.banner(_,P,a.orig):""}
       ${o}
       ${q}
       ${!B()&&T.length&&a.sel.size?`<div class="sv-card" style="padding:10px 14px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:60px;z-index:5;border:1px solid #b5000b33">
