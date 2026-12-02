@@ -1,11 +1,166 @@
-import{getDatabase as Io,saveDatabase as Ho,getTariffConfig as Po,getClientTariffConfig as Bo}from"./data.js?v=3f177d91ea";import{buildCotizadorContext as Fo,cotizar as Uo,cdsDeComuna as qo,normComuna as w,camionPorKilos as Go,getRetiroTroncalTarifas as zo,RETIRO_TRONCAL_DEFAULT as Vo,HUB_GRUPO as V,FLUJOS as K}from"./cotizador-engine-v3.js?v=ecd1271a26";import{rolClase as Ko}from"./permisos.js?v=83a108f2de";import{showAlert as Q,loadLeaflet as Qo}from"./utils.js";import{esc as p,fmt as P,clp as T,numIn as Do,wireNumIns as yo,setParamPill as Jo}from"./tarifas-ui.js?v=137c69f69b";import{kmConocido as io,asegurarKms as Wo,retiroHtml as Zo,initRetiro as Xo,entregaHtml as Yo,initEntrega as oe,materialesHtml as ee,initMateriales as ae,guardarCotizacionBD as te,cargarParadaGeneral as se,kgCobrable as Ro}from"./cotizador-v3.js?v=ba348a5fb9";const Eo=15;function ne(){try{return JSON.parse(localStorage.getItem("ebema_user_session")||"{}").email||"anon"}catch{return"anon"}}const Co=()=>`ebema_recent_quotes_v3_${ne()}`;function xo(){try{const c=JSON.parse(localStorage.getItem(Co())||"[]");return Array.isArray(c)?c:[]}catch{return[]}}function ie(c){try{const g=xo().filter(R=>R.firma!==c.firma);return g.unshift(c),localStorage.setItem(Co(),JSON.stringify(g.slice(0,Eo))),!0}catch{return!1}}const ro=new Map,lo=new Map;function re(c,g){const $=B=>B*Math.PI/180,d=$(g.lat-c.lat),E=$(g.lon-c.lon),M=Math.sin(d/2)**2+Math.cos($(c.lat))*Math.cos($(g.lat))*Math.sin(E/2)**2;return 2*6371*Math.asin(Math.sqrt(M))}async function ze(c,g){const R=`${c.lat},${c.lon}|${g.lat},${g.lon}`;if(ro.has(R))return ro.get(R);let $=null;try{const d=await fetch(`https://router.project-osrm.org/route/v1/driving/${c.lon},${c.lat};${g.lon},${g.lat}?overview=false`);if(d.ok){const E=(await d.json())?.routes?.[0]?.distance;E&&($={km:Math.round(E/100)/10,estimado:!1})}}catch{}return $||($={km:Math.round(re(c,g)*1.3*10)/10,estimado:!0}),ro.set(R,$),$}async function le(c,g){const R=`${c[0]},${c[1]}|${g[0]},${g[1]}`;if(lo.has(R))return lo.get(R);let $=null;try{const d=await fetch(`https://router.project-osrm.org/route/v1/driving/${c[1]},${c[0]};${g[1]},${g[0]}?overview=simplified&geometries=geojson`);if(d.ok){const E=(await d.json())?.routes?.[0]?.geometry?.coordinates;E&&E.length>1&&($=E.map(([M,B])=>[B,M]))}}catch{}return lo.set(R,$),$}const L={retiro:"#d97706",troncal:"#b5000b",ultima:"#15803d",directo:"#7e22ce",ajuste:"#5c5f61"},ce=[["retiro","Retiro (primera milla)"],["troncal","Traslado troncal"],["ultima","Última milla"],["directo","Directo"]],de=[["stock","inventory_2","Stock en centro EBEMA","Mercadería disponible en un centro"],["fab_ent","move_to_inbox","Fábrica entrega en centro","Calzada: el proveedor la deja en el CD"],["fab_ret","factory","EBEMA retira en fábrica","Calzada: vamos a buscarla"]],ue=[["despacho","local_shipping","EBEMA despacha a comuna","Entrega en obra o domicilio"],["retira","person_pin_circle","Cliente retira en centro","Sólo cuando EBEMA retira en fábrica"]],Mo={"stock|despacho":"EBE-DESP","fab_ent|despacho":"FAB-DESP/EBE-DESP","fab_ret|retira":"EBE-RET/CLI-RET","fab_ret|despacho":"EBE-RET/EBE-DESP"},me=Object.fromEntries(Object.entries(Mo).map(([c,g])=>[g,c.split("|")])),pe=[1e3,5e3,12e3,28e3],To=[["Camión 5 Ton",5e3,"5 t"],["Camión 10 Ton",1e4,"10 t"],["Camión 15 Ton",15e3,"15 t"],["Camión 28 Ton",28e3,"28 t"]],fe=c=>c==="retiro"?"retiro":/^troncal/.test(c)||c==="cargo_ruta"?"troncal":c==="ultima"?"ultima":c==="ajuste_tope"?"ajuste":"directo";function eo(c,g,R){return`<div class="qz-combo" data-combo="${c}">
-    <label class="sv-inp qz-inp"><span class="material-symbols-outlined">search</span><input type="text" id="${c}" placeholder="${p(g)}" value="${p(R||"")}" autocomplete="off"></label>
-    <div class="qz-combo-panel" hidden></div></div>`}function ve(c,g,R){const $=c.querySelector("input"),d=c.querySelector(".qz-combo-panel"),E=D=>String(D||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();let M=[];const B=D=>{const o=E($.value);M=D||!o?g:g.filter(k=>E(k.label).includes(o)||E(k.sub).includes(o)),d.innerHTML=M.length?M.slice(0,80).map((k,A)=>`<div data-k="${A}"><span>${p(k.label)}</span>${k.sub?`<small>${p(k.sub)}</small>`:""}</div>`).join(""):'<div class="qz-combo-empty">Sin coincidencias</div>',d.hidden=!1},C=D=>{$.value=D.label,d.hidden=!0,R(D,!0)};$.addEventListener("focus",()=>B(!0)),$.addEventListener("click",()=>B(!0)),$.addEventListener("input",()=>{B(!1);const D=g.find(o=>E(o.label)===E($.value));R(D||{value:"",label:$.value},!1)}),$.addEventListener("keydown",D=>{D.key==="Enter"&&M.length&&(D.preventDefault(),C(M[0])),D.key==="Escape"&&(d.hidden=!0)}),d.addEventListener("mousedown",D=>{const o=D.target.closest("[data-k]");o&&(D.preventDefault(),C(M[Number(o.dataset.k)]))}),$.addEventListener("blur",()=>setTimeout(()=>{d.hidden=!0},150))}function De(c){const g=Io(),R=Po(g),$=Bo(g);let d;try{d=Fo(g,R,$)}catch(e){console.error("Error construyendo tarifas del cotizador:",e),c.innerHTML=`<div class="sv-view"><div class="sv-note-box" style="border-color:#fecaca;background:#fef2f2;color:#991b1b">No se pudieron cargar las tarifas de clientes: ${p(e.message||String(e))}</div></div>`;return}Jo(R);const E=[...d.grupoInfo.values()].filter(e=>[...d.rutaPorGrupoDest.keys()].some(a=>a.startsWith(e.grupo+"|"))),M=[...d.comunas.values()].filter(e=>e.cds.length).sort((e,a)=>e.nombre.localeCompare(a.nombre,"es")),B=Ko()==="OWNER",C=e=>d.grupoInfo.get(e)?.nombre||e||"—",D=()=>`${Math.floor(1e3+Math.random()*9e3)}-QT`,o={desde:"stock",hasta:"despacho",cdOrigen:V,comunaRetiro:"",cdDestino:"",comunaDespacho:"",kilos:"",servicio:null,quoteId:D(),guardadaFirma:null,copiado:!1,tocado:!1,ptoRet:null,ptoDes:null,provRet:null,modoRet:"fabrica",modoDes:"direccion",porMat:!1,materiales:[],matEdit:null};se().then(e=>{e&&(d.paradaGeneral=e,x())});const k={cons:null,excl:null,input:null,kmInfo:null};let A=null;c.innerHTML=`<div class="sv-view">
+// Cotizador de Despacho v3 (PILOTO) — SIT EBEMA (2-dic-2026). Vista paralela al Cotizador actual (rates.js),
+// que sigue sin cambios hasta darlo de baja. Motor: cotizador-engine-v3.js · apoyo: cotizador-v3.js
+// Base: Cotizador de Despacho — SIT EBEMA (rediseño v2, 30-sep-2026)
+// ---------------------------------------------------------------------------
+// Precio al cliente por tramos: Retiro (primera milla) · Traslado troncal ·
+// Última milla, con reglas de minimización A/B/C. El cálculo vive en
+// cotizador-engine.js (SIN CAMBIOS) y usa las tarifas de Tarifas Clientes
+// (ZCAP vigente, ZFMI, ZFMP y Tarifa Express por ruta y tipo de camión).
+//
+// Rediseño v2:
+//   · Paso 1 «¿Cómo se mueve la carga?» (Desde / Hasta) → código de flujo
+//   · Paso 2 origen, destino y kilos (centro que atiende cada comuna, atajos
+//     de kilos y escala de camión con % de ocupación)
+//   · Paso 3 Consolidado y Exclusivo calculados a la vez («Menor costo»)
+//   · Resultado fijo a la derecha: total, recorrido paso a paso, alertas
+//   · Guardar cotización explícito, Copiar resumen, historial con «Reusar»
+//   · Tarifas de retiro troncal (Regla B) en panel lateral sólo OWNER
+//   · Mapa Leaflet + OSRM como antes
+// ---------------------------------------------------------------------------
+import { getDatabase, saveDatabase, getTariffConfig, getClientTariffConfig } from './data.js?v=3f177d91ea';
+import {
+  buildCotizadorContext, cotizar, cdsDeComuna, normComuna, camionPorKilos,
+  getRetiroTroncalTarifas, RETIRO_TRONCAL_DEFAULT, HUB_GRUPO, FLUJOS
+} from './cotizador-engine-v3.js?v=ecd1271a26';
+import { rolClase } from './permisos.js?v=83a108f2de';
+import { showAlert, loadLeaflet } from './utils.js';
+import { esc, fmt, clp, numIn, wireNumIns, setParamPill } from './tarifas-ui.js?v=137c69f69b';
+// (2-dic-2026, Fase 3) Cotizador v3: punto exacto (fábrica / obra / dirección), km reales, materiales, historial en BD
+import { kmConocido, asegurarKms, retiroHtml, initRetiro, entregaHtml, initEntrega, materialesHtml, initMateriales, guardarCotizacionBD, cargarParadaGeneral, kgCobrable } from './cotizador-v3.js?v=afddd4a88d';
+
+// ── Historial de cotizaciones por perfil (localStorage) ─────────────────────
+const RECENT_QUOTES_MAX = 15;
+function getSessionEmail() {
+  try { return JSON.parse(localStorage.getItem('ebema_user_session') || '{}').email || 'anon'; } catch (e) { return 'anon'; }
+}
+const recentQuotesKey = () => `ebema_recent_quotes_v3_${getSessionEmail()}`;
+function loadRecentQuotes() {
+  try { const l = JSON.parse(localStorage.getItem(recentQuotesKey()) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+function saveRecentQuote(entry) {
+  try {
+    const list = loadRecentQuotes().filter(q => q.firma !== entry.firma);
+    list.unshift(entry);
+    localStorage.setItem(recentQuotesKey(), JSON.stringify(list.slice(0, RECENT_QUOTES_MAX)));
+    return true;
+  } catch (e) { return false; }
+}
+
+// ── Distancia y geometría por carretera (OSRM) con caché de sesión ──────────
+const _kmCache = new Map();
+const _geoCache = new Map();
+function haversineKm(a, b) {
+  const R = 6371, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function kmCarretera(a, b) {
+  const key = `${a.lat},${a.lon}|${b.lat},${b.lon}`;
+  if (_kmCache.has(key)) return _kmCache.get(key);
+  let res = null;
+  try {
+    const resp = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`);
+    if (resp.ok) { const m = (await resp.json())?.routes?.[0]?.distance; if (m) res = { km: Math.round(m / 100) / 10, estimado: false }; }
+  } catch (_) { /* sin red */ }
+  if (!res) res = { km: Math.round(haversineKm(a, b) * 1.3 * 10) / 10, estimado: true };
+  _kmCache.set(key, res);
+  return res;
+}
+async function geometriaRuta(a, b) {
+  const key = `${a[0]},${a[1]}|${b[0]},${b[1]}`;
+  if (_geoCache.has(key)) return _geoCache.get(key);
+  let geo = null;
+  try {
+    const resp = await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=simplified&geometries=geojson`);
+    if (resp.ok) { const c = (await resp.json())?.routes?.[0]?.geometry?.coordinates; if (c && c.length > 1) geo = c.map(([lon, lat]) => [lat, lon]); }
+  } catch (_) { /* sin red: línea recta */ }
+  _geoCache.set(key, geo);
+  return geo;
+}
+
+// ── Constantes de la vista ──────────────────────────────────────────────────
+const COL = { retiro: '#d97706', troncal: '#b5000b', ultima: '#15803d', directo: '#7e22ce', ajuste: '#5c5f61' };
+const LEYENDA = [['retiro', 'Retiro (primera milla)'], ['troncal', 'Traslado troncal'], ['ultima', 'Última milla'], ['directo', 'Directo']];
+const DESDE = [
+  ['stock', 'inventory_2', 'Stock en centro EBEMA', 'Mercadería disponible en un centro'],
+  ['fab_ent', 'move_to_inbox', 'Fábrica entrega en centro', 'Calzada: el proveedor la deja en el CD'],
+  ['fab_ret', 'factory', 'EBEMA retira en fábrica', 'Calzada: vamos a buscarla'],
+];
+const HASTA = [
+  ['despacho', 'local_shipping', 'EBEMA despacha a comuna', 'Entrega en obra o domicilio'],
+  ['retira', 'person_pin_circle', 'Cliente retira en centro', 'Sólo cuando EBEMA retira en fábrica'],
+];
+const FLUJO_DE = { 'stock|despacho': 'EBE-DESP', 'fab_ent|despacho': 'FAB-DESP/EBE-DESP', 'fab_ret|retira': 'EBE-RET/CLI-RET', 'fab_ret|despacho': 'EBE-RET/EBE-DESP' };
+const DESDE_HASTA = Object.fromEntries(Object.entries(FLUJO_DE).map(([k, v]) => [v, k.split('|')]));
+const KILOS_RAPIDOS = [1000, 5000, 12000, 28000];
+const ESCALA = [['Camión 5 Ton', 5000, '5 t'], ['Camión 10 Ton', 10000, '10 t'], ['Camión 15 Ton', 15000, '15 t'], ['Camión 28 Ton', 28000, '28 t']];
+const tipoTramo = k => (k === 'retiro' ? 'retiro' : (/^troncal/.test(k) || k === 'cargo_ruta') ? 'troncal' : k === 'ultima' ? 'ultima' : k === 'ajuste_tope' ? 'ajuste' : 'directo');
+
+// Lista desplegable con búsqueda (se abre al hacer clic, filtra al escribir)
+function comboHtml(id, placeholder, valor) {
+  return `<div class="qz-combo" data-combo="${id}">
+    <label class="sv-inp qz-inp"><span class="material-symbols-outlined">search</span><input type="text" id="${id}" placeholder="${esc(placeholder)}" value="${esc(valor || '')}" autocomplete="off"></label>
+    <div class="qz-combo-panel" hidden></div></div>`;
+}
+function initCombo(wrap, items, onPick) {
+  const txt = wrap.querySelector('input');
+  const panel = wrap.querySelector('.qz-combo-panel');
+  const norm = v => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  let activos = [];
+  const pintar = todo => {
+    const q = norm(txt.value);
+    activos = (todo || !q) ? items : items.filter(i => norm(i.label).includes(q) || norm(i.sub).includes(q));
+    panel.innerHTML = activos.length
+      ? activos.slice(0, 80).map((i, k) => `<div data-k="${k}"><span>${esc(i.label)}</span>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</div>`).join('')
+      : '<div class="qz-combo-empty">Sin coincidencias</div>';
+    panel.hidden = false;
+  };
+  const elegir = item => { txt.value = item.label; panel.hidden = true; onPick(item, true); };
+  txt.addEventListener('focus', () => pintar(true));
+  txt.addEventListener('click', () => pintar(true));
+  txt.addEventListener('input', () => { pintar(false); const ex = items.find(i => norm(i.label) === norm(txt.value)); onPick(ex || { value: '', label: txt.value }, false); });
+  txt.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && activos.length) { e.preventDefault(); elegir(activos[0]); }
+    if (e.key === 'Escape') panel.hidden = true;
+  });
+  panel.addEventListener('mousedown', e => { const d = e.target.closest('[data-k]'); if (d) { e.preventDefault(); elegir(activos[Number(d.dataset.k)]); } });
+  txt.addEventListener('blur', () => setTimeout(() => { panel.hidden = true; }, 150));
+}
+
+// ============================================================================
+export function renderRatesView(container) {
+  const db = getDatabase();
+  const cfg = getTariffConfig(db);
+  const ccfg = getClientTariffConfig(db);
+  let ctx;
+  try {
+    ctx = buildCotizadorContext(db, cfg, ccfg);
+  } catch (err) {
+    console.error('Error construyendo tarifas del cotizador:', err);
+    container.innerHTML = `<div class="sv-view"><div class="sv-note-box" style="border-color:#fecaca;background:#fef2f2;color:#991b1b">No se pudieron cargar las tarifas de clientes: ${esc(err.message || String(err))}</div></div>`;
+    return;
+  }
+  setParamPill(cfg);
+  const grupos = [...ctx.grupoInfo.values()].filter(g => [...ctx.rutaPorGrupoDest.keys()].some(k => k.startsWith(g.grupo + '|')));
+  const comunas = [...ctx.comunas.values()].filter(c => c.cds.length).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const esOwner = rolClase() === 'OWNER';
+  const nomG = g => ctx.grupoInfo.get(g)?.nombre || g || '—';
+  const nuevoId = () => `${Math.floor(1000 + Math.random() * 9000)}-QT`;
+
+  const S = { desde: 'stock', hasta: 'despacho', cdOrigen: HUB_GRUPO, comunaRetiro: '', cdDestino: '', comunaDespacho: '', kilos: '', servicio: null, quoteId: nuevoId(), guardadaFirma: null, copiado: false, tocado: false,
+    ptoRet: null, ptoDes: null, provRet: null, modoRet: 'fabrica', modoDes: 'direccion', porMat: false, materiales: [], matEdit: null };
+  cargarParadaGeneral().then(v => { if (v) { ctx.paradaGeneral = v; recalcular(); } });
+  const R = { cons: null, excl: null, input: null, kmInfo: null };
+  let admin = null; // borrador del panel OWNER
+
+  // ── Estructura fija (el formulario no se re-dibuja al escribir) ─────────
+  container.innerHTML = `<div class="sv-view">
     <div class="sv-vhead">
       <div style="min-width:0"><h1 class="sv-h1">Cotizador de Despacho v3 <span class="sv-pill warn" style="vertical-align:4px;font-size:11px"><i></i>Piloto</span></h1><div class="sv-desc">Versión piloto: punto exacto de retiro y entrega (fábrica, obra o dirección) con km reales de ida, express puerta a puerta, cotización por código de material y entrega en ruta con costo por punto de la comuna. El Cotizador actual sigue disponible sin cambios.</div></div>
       <div class="sv-actions">
         <button class="sv-btn" data-chip id="qz-reset"><span class="material-symbols-outlined">restart_alt</span>Nueva cotización</button>
-        ${B?'<button class="sv-btn" data-chip id="qz-admin-open"><span class="material-symbols-outlined">settings</span>Tarifas retiro troncal</button>':""}
+        ${esOwner ? '<button class="sv-btn" data-chip id="qz-admin-open"><span class="material-symbols-outlined">settings</span>Tarifas retiro troncal</button>' : ''}
       </div>
     </div>
     <div class="qz-grid">
@@ -22,68 +177,471 @@ import{getDatabase as Io,saveDatabase as Ho,getTariffConfig as Po,getClientTarif
     </div>
     <section class="sv-card" id="qz-hist"></section>
     <div id="qz-admin"></div>
-  </div>`;const q=e=>c.querySelector("#"+e);function J(){return Mo[o.desde+"|"+o.hasta]||"EBE-DESP"}function W(){const e=J(),a=(s,[l,n,b,i],f,m=!1)=>`<button class="qz-opt ${f?"is-on":""}" data-chip data-${s}="${l}" ${m?'disabled title="Disponible sólo con «EBEMA retira en fábrica»"':""}>
-      <span class="material-symbols-outlined">${n}</span><span><b>${p(b)}</b><small>${p(i)}</small></span></button>`;q("qz-paso1").innerHTML=`<div class="qz-step-h"><div><span class="qz-num">1</span>¿Cómo se mueve la carga?</div>
-        <span class="qz-flujo ${K[e].tipo==="CALZADA"?"is-calzada":""}" title="${p(K[e].label)}">${p(e)}</span></div>
+  </div>`;
+  const $ = id => container.querySelector('#' + id);
+
+  // ── Paso 1 ──────────────────────────────────────────────────────────────
+  function flujoActual() { return FLUJO_DE[S.desde + '|' + S.hasta] || 'EBE-DESP'; }
+  function pintarPaso1() {
+    const f = flujoActual();
+    const tarjeta = (grupo, [k, ic, lbl, sub], on, dis = false) => `<button class="qz-opt ${on ? 'is-on' : ''}" data-chip data-${grupo}="${k}" ${dis ? 'disabled title="Disponible sólo con «EBEMA retira en fábrica»"' : ''}>
+      <span class="material-symbols-outlined">${ic}</span><span><b>${esc(lbl)}</b><small>${esc(sub)}</small></span></button>`;
+    $('qz-paso1').innerHTML = `<div class="qz-step-h"><div><span class="qz-num">1</span>¿Cómo se mueve la carga?</div>
+        <span class="qz-flujo ${FLUJOS[f].tipo === 'CALZADA' ? 'is-calzada' : ''}" title="${esc(FLUJOS[f].label)}">${esc(f)}</span></div>
       <div class="qz-cols">
-        <div class="qz-col"><span class="qz-lbl">Desde</span>${de.map(s=>a("qdesde",s,o.desde===s[0])).join("")}</div>
-        <div class="qz-col"><span class="qz-lbl">Hasta</span>${ue.map(s=>a("qhasta",s,o.hasta===s[0],s[0]==="retira"&&o.desde!=="fab_ret")).join("")}</div>
-      </div>`,q("qz-paso1").querySelectorAll("[data-qdesde]").forEach(s=>s.addEventListener("click",()=>{o.desde=s.dataset.qdesde,o.desde!=="fab_ret"&&o.hasta==="retira"&&(o.hasta="despacho"),co()})),q("qz-paso1").querySelectorAll("[data-qhasta]").forEach(s=>s.addEventListener("click",()=>{s.disabled||(o.hasta=s.dataset.qhasta,co())}))}function co(){o.guardadaFirma=null,W(),S(),x()}const ao=E.map(e=>({value:e.grupo,label:e.nombre+(e.grupo===V?" (Quilicura)":""),sub:""})),uo=M.map(e=>({value:e.nombre,label:e.nombre,sub:`${C(e.cds[0].grupo)} · ${P(e.cds[0].km)} km`}));function Z(e){if(!e)return"";const a=d.comunas.get(w(e));return!a||!a.cds.length?'<span style="color:#b5000b">Comuna sin ruta regional asignada</span>':`Atiende <b>${p(C(a.cds[0].grupo))}</b> · ${P(a.cds[0].km)} km${a.cds.length>1?` · también ${p(a.cds.slice(1,3).map(s=>C(s.grupo)).join(", "))}`:""}`}let X=null;function S(){const e=K[J()],a=to(),s=t=>o.tocado&&a.some(r=>r.k===t&&!r.ok),l=t=>ao.find(r=>r.value===t)?.label||"",n=t=>!!t&&!!d.comunas.get(w(t))?.cds?.length,b=o.modoRet==="comuna"||!!o.ptoRet&&!n(o.comunaRetiro),i=o.modoDes==="comuna"||!!o.ptoDes&&!n(o.comunaDespacho);q("qz-paso2").innerHTML=`<div class="qz-step-h"><div><span class="qz-num">2</span>Origen, destino y kilos</div></div>
+        <div class="qz-col"><span class="qz-lbl">Desde</span>${DESDE.map(o => tarjeta('qdesde', o, S.desde === o[0])).join('')}</div>
+        <div class="qz-col"><span class="qz-lbl">Hasta</span>${HASTA.map(o => tarjeta('qhasta', o, S.hasta === o[0], o[0] === 'retira' && S.desde !== 'fab_ret')).join('')}</div>
+      </div>`;
+    $('qz-paso1').querySelectorAll('[data-qdesde]').forEach(b => b.addEventListener('click', () => {
+      S.desde = b.dataset.qdesde;
+      if (S.desde !== 'fab_ret' && S.hasta === 'retira') S.hasta = 'despacho';
+      cambioFlujo();
+    }));
+    $('qz-paso1').querySelectorAll('[data-qhasta]').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; S.hasta = b.dataset.qhasta; cambioFlujo(); }));
+  }
+  function cambioFlujo() { S.guardadaFirma = null; pintarPaso1(); pintarPaso2(); recalcular(); }
+
+  // ── Paso 2 ──────────────────────────────────────────────────────────────
+  const itemsCentros = grupos.map(g => ({ value: g.grupo, label: g.nombre + (g.grupo === HUB_GRUPO ? ' (Quilicura)' : ''), sub: '' }));
+  const itemsComunas = comunas.map(c => ({ value: c.nombre, label: c.nombre, sub: `${nomG(c.cds[0].grupo)} · ${fmt(c.cds[0].km)} km` }));
+  function ayudaComuna(nombre) {
+    if (!nombre) return '';
+    const c = ctx.comunas.get(normComuna(nombre));
+    if (!c || !c.cds.length) return '<span style="color:#b5000b">Comuna sin ruta regional asignada</span>';
+    return `Atiende <b>${esc(nomG(c.cds[0].grupo))}</b> · ${fmt(c.cds[0].km)} km${c.cds.length > 1 ? ` · también ${esc(c.cds.slice(1, 3).map(x => nomG(x.grupo)).join(', '))}` : ''}`;
+  }
+  let FOCO = null; // lado ('o'|'d') cuyo buscador recibe el foco tras repintar
+  function pintarPaso2() {
+    const def = FLUJOS[flujoActual()];
+    const falta = faltantes();
+    const mal = k => S.tocado && falta.some(x => x.k === k && !x.ok);
+    const centroLbl = g => itemsCentros.find(i => i.value === g)?.label || '';
+    const comOk = n => !!n && !!ctx.comunas.get(normComuna(n))?.cds?.length;
+    const verComboRet = S.modoRet === 'comuna' || (!!S.ptoRet && !comOk(S.comunaRetiro));
+    const verComboDes = S.modoDes === 'comuna' || (!!S.ptoDes && !comOk(S.comunaDespacho));
+    $('qz-paso2').innerHTML = `<div class="qz-step-h"><div><span class="qz-num">2</span>Origen, destino y kilos</div></div>
       <div class="qz-cols">
-        <div class="qz-field ${s("origen")?"is-bad":""}" data-f="origen">
-          ${e.origen==="COMUNA"?`<span class="qz-lbl">Retiro en fábrica <i>*</i> <span class="sv-muted" style="font-weight:400">(proveedor → fábrica: km reales de ida desde el centro)</span></span>
-          ${Zo({modo:o.modoRet,prov:o.provRet,pto:o.ptoRet,mapa:o.mapaRet})}
-          ${b?`<span class="qz-lbl" style="margin-top:4px">Comuna de retiro <i>*</i></span>${eo("qz-comuna-retiro","Escribe la comuna de la fábrica",o.comunaRetiro)}`:""}
-          <small id="qz-help-o">${o.comunaRetiro?`Comuna <b>${p(o.comunaRetiro)}</b> · ${Z(o.comunaRetiro)}`:o.modoRet==="fabrica"?"Elige proveedor y fábrica: la comuna se completa sola":"El centro de retiro se asigna solo"}</small>`:`<span class="qz-lbl">Centro de origen <i>*</i></span>${eo("qz-cd-origen","Selecciona un centro…",l(o.cdOrigen))}<small id="qz-help-o">Centro desde donde sale la carga</small>`}
+        <div class="qz-field ${mal('origen') ? 'is-bad' : ''}" data-f="origen">
+          ${def.origen === 'COMUNA' ? (S.modoRet === 'comuna'
+            ? `<span class="qz-lbl">Comuna de retiro <i>*</i></span>${comboHtml('qz-comuna-retiro', 'Escribe la comuna de la fábrica', S.comunaRetiro)}${retiroHtml({ modo: S.modoRet })}`
+            : `<span class="qz-lbl">Retiro en fábrica <i>*</i> <span class="sv-muted" style="font-weight:400">(proveedor y fábrica: km reales desde el centro)</span></span>
+          ${retiroHtml({ modo: S.modoRet, prov: S.provRet, pto: S.ptoRet })}
+          ${verComboRet ? `<span class="qz-lbl" style="margin-top:4px">Comuna de retiro <i>*</i></span>${comboHtml('qz-comuna-retiro', 'Escribe la comuna de la fábrica', S.comunaRetiro)}` : ''}`)}
+          <small id="qz-help-o">${S.comunaRetiro ? `Comuna <b>${esc(S.comunaRetiro)}</b> · ${ayudaComuna(S.comunaRetiro)}` : (S.modoRet === 'fabrica' ? 'Elige proveedor y fábrica: la comuna se completa sola' : 'El centro de retiro se asigna solo')}</small>`
+          : `<span class="qz-lbl">Centro de origen <i>*</i></span>${comboHtml('qz-cd-origen', 'Selecciona un centro…', centroLbl(S.cdOrigen))}<small id="qz-help-o">Centro desde donde sale la carga</small>`}
         </div>
-        <div class="qz-field ${s("destino")?"is-bad":""}" data-f="destino">
-          ${e.destino==="CENTRO"?`<span class="qz-lbl">Centro donde retira el cliente <i>*</i></span>${eo("qz-cd-destino","Selecciona un centro…",l(o.cdDestino))}<small id="qz-help-d">El cliente pasa a buscar al centro</small>`:`<span class="qz-lbl">${o.modoDes==="comuna"?"Comuna de entrega":"Dirección de entrega"} <i>*</i> ${o.modoDes==="comuna"?"":'<span class="sv-muted" style="font-weight:400">(km reales de ida desde el centro)</span>'}</span>
-          ${Yo({modo:o.modoDes,pto:o.ptoDes,mapa:o.mapaDes})}
-          ${i?`${o.modoDes==="comuna"?"":'<span class="qz-lbl" style="margin-top:4px">Comuna de entrega <i>*</i></span>'}${eo("qz-comuna-despacho","Escribe la comuna de entrega",o.comunaDespacho)}`:""}
-          <small id="qz-help-d">${o.comunaDespacho?`Comuna <b>${p(o.comunaDespacho)}</b> · ${Z(o.comunaDespacho)}`:o.modoDes==="comuna"?"El centro de última milla se asigna solo":"Escribe la dirección: la comuna se completa sola"}</small>`}
+        <div class="qz-field ${mal('destino') ? 'is-bad' : ''}" data-f="destino">
+          ${def.destino === 'CENTRO' ? `<span class="qz-lbl">Centro donde retira el cliente <i>*</i></span>${comboHtml('qz-cd-destino', 'Selecciona un centro…', centroLbl(S.cdDestino))}<small id="qz-help-d">El cliente pasa a buscar al centro</small>`
+          : (S.modoDes === 'comuna'
+            ? `<span class="qz-lbl">Comuna de entrega <i>*</i></span>${comboHtml('qz-comuna-despacho', 'Escribe la comuna de entrega', S.comunaDespacho)}${entregaHtml({ modo: S.modoDes })}`
+            : `<span class="qz-lbl">Dirección de entrega <i>*</i> <span class="sv-muted" style="font-weight:400">(km reales desde el centro)</span></span>
+          ${entregaHtml({ modo: S.modoDes, pto: S.ptoDes })}
+          ${verComboDes ? `<span class="qz-lbl" style="margin-top:4px">Comuna de entrega <i>*</i></span>${comboHtml('qz-comuna-despacho', 'Escribe la comuna de entrega', S.comunaDespacho)}` : ''}`)}
+          <small id="qz-help-d">${S.comunaDespacho ? `Comuna <b>${esc(S.comunaDespacho)}</b> · ${ayudaComuna(S.comunaDespacho)}` : (S.modoDes === 'comuna' ? 'El centro de última milla se asigna solo' : 'Escribe la dirección: la comuna se completa sola')}</small>`}
         </div>
       </div>
-      <div class="qz-field ${s("kilos")?"is-bad":""}" data-f="kilos">
+      <div class="qz-field ${mal('kilos') ? 'is-bad' : ''}" data-f="kilos">
         <span class="qz-lbl">Kilos a cotizar <i>*</i></span>
-        <div class="qz-kilos">${Do("qz-kilos",o.kilos,{unit:"kg",w:"170px",placeholder:"Ej: 3.500",label:"Kilos a cotizar",disabled:o.porMat})}
-          ${o.porMat?"":pe.map(t=>`<button class="sv-chip ${Number(o.kilos)===t?"is-on":""}" data-chip data-qkg="${t}">${P(t)} kg</button>`).join("")}
-          <button class="sv-chip ${o.porMat?"is-on":""}" data-chip id="qz-pormat" title="Calcula los kilos desde los códigos de material (peso real o volumétrico)"><span class="material-symbols-outlined" style="font-size:15px;vertical-align:-3px">inventory_2</span> Por materiales</button></div>
-        ${o.porMat?ee(o.materiales,o.matEdit):""}
+        <div class="qz-kilos">${numIn('qz-kilos', S.kilos, { unit: 'kg', w: '170px', placeholder: 'Ej: 3.500', label: 'Kilos a cotizar', disabled: S.porMat })}
+          ${S.porMat ? '' : KILOS_RAPIDOS.map(k => `<button class="sv-chip ${Number(S.kilos) === k ? 'is-on' : ''}" data-chip data-qkg="${k}">${fmt(k)} kg</button>`).join('')}
+          <button class="sv-chip ${S.porMat ? 'is-on' : ''}" data-chip id="qz-pormat" title="Calcula los kilos desde los códigos de material (peso real o volumétrico)"><span class="material-symbols-outlined" style="font-size:15px;vertical-align:-3px">inventory_2</span> Por materiales</button></div>
+        ${S.porMat ? materialesHtml(S.materiales, S.matEdit) : ''}
         <div id="qz-escala"></div>
-      </div>`;const f=q("qz-paso2"),m=(t,r,v)=>{const O=f.querySelector(`[data-combo="${t}"]`);O&&ve(O,r,v)};m("qz-cd-origen",ao,t=>{o.cdOrigen=t.value,x()}),m("qz-cd-destino",ao,t=>{o.cdDestino=t.value,x()}),m("qz-comuna-retiro",uo,t=>{o.comunaRetiro=t.label,f.querySelector("#qz-help-o").innerHTML=`Comuna <b>${p(o.comunaRetiro)}</b> · ${Z(o.comunaRetiro)}`,x()}),m("qz-comuna-despacho",uo,t=>{o.comunaDespacho=t.label,f.querySelector("#qz-help-d").innerHTML=`Comuna <b>${p(o.comunaDespacho)}</b> · ${Z(o.comunaDespacho)}`,x()}),yo(f,(t,r)=>{o.kilos=r||"",mo(),So()});const z=t=>{for(const r of t||[]){const v=d.comunas.get(w(String(r).replace(/^(comuna|provincia) de\s+/i,"")));if(v&&v.cds.length)return v.nombre}return null},h=(t,r)=>{const v=t==="o"?"ptoRet":"ptoDes",O=t==="o"?"comunaRetiro":"comunaDespacho";if(o[v]=r,o.guardadaFirma=null,t==="o"?o.mapaRet=!1:o.mapaDes=!1,!r)o[O]="",X=t;else{const _=z([r.comuna])||null;o[O]=_||"",_||Q(`La comuna «${r.comuna||"sin comuna"}» no tiene ruta asignada: elige la comuna de ${t==="o"?"retiro":"entrega"}.`,"warning"),t==="o"&&r.prov&&(o.provRet=r.prov)}S(),x()},N=(t,r)=>{const v=t==="o"?"modoRet":"modoDes";o[v]!==r&&(o[v]=r,h(t,null))},I=M.map(t=>t.nombre);Xo(f.querySelector('[data-pto="o"]'),{modo:o.modoRet,prov:o.provRet,pto:o.ptoRet,mapa:o.mapaRet},t=>{if("mapa"in t)return o.mapaRet=t.mapa,S();if("modo"in t)return N("o",t.modo);if("prov"in t)return t.prov===o.provRet?void 0:(o.provRet=t.prov,o.ptoRet&&o.ptoRet.prov!==t.prov?h("o",null):S());h("o",t.pto)},{comunas:I,resolver:z,foco:X==="o",centro:o.comunaRetiro?d.comunas.get(w(o.comunaRetiro)):o.ptoRet?.comuna?d.comunas.get(w(o.ptoRet.comuna)):null}),oe(f.querySelector('[data-pto="d"]'),{modo:o.modoDes,pto:o.ptoDes,mapa:o.mapaDes},t=>{if("modo"in t)return o.mapaDes=!1,N("d",t.modo);if("mapa"in t)return o.mapaDes=t.mapa,S();h("d",t.pto)},{resolver:z,foco:X==="d",centro:o.comunaDespacho?d.comunas.get(w(o.comunaDespacho)):null}),X=null,f.querySelector("#qz-pormat")?.addEventListener("click",()=>{o.porMat=!o.porMat,o.porMat&&(o.kilos=Math.round(o.materiales.reduce((t,r)=>t+Ro(r),0))||""),S(),x()}),ae(f.querySelector(".qz-mat"),o,t=>{o.kilos=Math.round(o.materiales.reduce((r,v)=>r+Ro(v),0))||"",o.guardadaFirma=null,S(),t||x()}),f.querySelectorAll("[data-qkg]").forEach(t=>t.addEventListener("click",()=>{o.kilos=Number(t.dataset.qkg),S(),x()})),mo()}function mo(){const e=Number(o.kilos)||0,a=e?Go(Math.min(e,28e3)):null,s=To.find(b=>b[0]===a)?.[1]||28e3,l=e?e>28e3?`Supera un camión de 28 t: sobre 28 t se cobra con el $/kg del camión de 28 Ton (${Math.ceil(e/28e3)} camiones en tramos exclusivos)`:`${a} · ocupa ${P(e/s*100)}% de su capacidad`:"Ingresa los kilos y se asigna el camión.",n=q("qz-escala");n&&(n.innerHTML=`<div class="qz-truck ${e>28e3?"is-over":""}"><span class="material-symbols-outlined">local_shipping</span>${p(l)}</div>
-      <div class="qz-scale">${To.map(([b,i,f])=>{const m=b===a,z=a&&i<s;return`<div class="${m?"is-on":z?"is-past":""}" title="Hasta ${P(i)} kg"><i></i><span>${f}</span></div>`}).join("")}</div>`,c.querySelectorAll("[data-qkg]").forEach(b=>b.classList.toggle("is-on",Number(b.dataset.qkg)===e)))}function Lo(e){const a=J(),s=K[a];return{flujo:a,tipoNegocio:s.tipo,servicio:e,cdOrigen:s.origen==="CENTRO"?o.cdOrigen:"",comunaRetiro:s.origen==="COMUNA"?String(o.comunaRetiro||"").trim():"",cdDestino:s.destino==="CENTRO"?o.cdDestino:"",comunaDespacho:s.destino==="COMUNA"?String(o.comunaDespacho||"").trim():"",kilos:Number(o.kilos)||0,retira:s.destino==="CENTRO"?"CD":"NO"}}function to(){const e=K[J()],a=[];return e.origen==="COMUNA"?a.push({k:"origen",lbl:o.modoRet==="fabrica"&&!o.ptoRet?"Fábrica de retiro":"Comuna de retiro",ok:!!o.comunaRetiro&&!!d.comunas.get(w(o.comunaRetiro))}):a.push({k:"origen",lbl:"Centro de origen",ok:!!o.cdOrigen}),e.destino==="CENTRO"?a.push({k:"destino",lbl:"Centro donde retira el cliente",ok:!!o.cdDestino}):a.push({k:"destino",lbl:o.modoDes==="direccion"&&!o.ptoDes?"Dirección de entrega":"Comuna de entrega",ok:!!o.comunaDespacho&&!!d.comunas.get(w(o.comunaDespacho))}),a.push({k:"kilos",lbl:"Kilos a cotizar",ok:Number(o.kilos)>0}),a.filter(s=>!s.ok).length?a:[]}let po=0,fo=null;const So=()=>{clearTimeout(fo),fo=setTimeout(x,200)};function x(){o.copiado=!1;const e=Lo("consolidado"),a=K[e.flujo],s=a.origen==="COMUNA",l=t=>t&&t.lat!=null&&t.lon!=null?{lat:Number(t.lat),lon:Number(t.lon)}:null,n=t=>l(d.grupoInfo.get(t)),b=t=>l(d.comunas.get(w(t))),i=[],f={retiro:{},despacho:{}};let m=null;const z=l(o.ptoRet),h=l(o.ptoDes);if(s&&z&&e.comunaRetiro&&new Set([...qo(d,e.comunaRetiro),V]).forEach(t=>{const r=n(t);if(!r)return;i.push([r,z]);const v=io(r,z);v&&(f.retiro[t]=v.km)}),a.destino==="COMUNA"&&h&&e.comunaDespacho&&new Set([...qo(d,e.comunaDespacho),...s?[]:[e.cdOrigen]]).forEach(t=>{const r=n(t);if(!r)return;i.push([r,h]);const v=io(r,h);v&&(f.despacho[t]=v.km)}),s&&e.comunaRetiro){const t=z||b(e.comunaRetiro),r=a.destino==="CENTRO"?n(e.cdDestino):h||(e.comunaDespacho?b(e.comunaDespacho):null);if(t&&r){i.push([t,r]);const v=io(t,r);v&&(f.directo=v.km,m=v)}}if(i.length){const t=++po;Wo(i).then(r=>{r&&t===po&&x()})}const N=t=>{const r={...e,servicio:t,kmPunto:f};m&&(r.kmDirecto=m.km);const v=Uo(d,r);return m?.estimado&&v.ok&&v.avisos.push(`Distancia directa estimada en línea recta × 1,3 (${P(m.km,1)} km): no se pudo consultar la ruta por carretera.`),v.ok&&(o.ptoRet&&o.ptoRet.lat==null||o.ptoDes&&o.ptoDes.lat==null)&&v.avisos.push("Un punto exacto no tiene coordenadas: ese tramo se cotiza con los km de la ruta de la comuna."),v};k.cons=N("consolidado"),k.excl=N("exclusivo"),k.input=e,k.kmInfo=m;const I=to();c.querySelectorAll(".qz-field[data-f]").forEach(t=>t.classList.toggle("is-bad",o.tocado&&I.some(r=>r.k===t.dataset.f&&!r.ok))),go(),Y()}function vo(){return o.servicio?o.servicio:k.cons?.ok&&k.excl?.ok?k.cons.total<=k.excl.total?"consolidado":"exclusivo":k.excl?.ok&&!k.cons?.ok?"exclusivo":"consolidado"}function go(){const e=vo(),a=Number(o.kilos)||0,s=k.cons?.ok&&k.excl?.ok?k.cons.total<=k.excl.total?"consolidado":"exclusivo":null,l=(n,b,i,f)=>`<button class="qz-svc ${e===n?"is-on":""}" data-chip data-qsvc="${n}">
-      ${s===n?'<span class="qz-best">Menor costo</span>':""}
-      <b>${b}</b><small>${i}</small>
-      <strong>${f?.ok?T(f.total):"—"}</strong><em>${f?.ok&&a?T(f.total/a)+" por kg":"completa los datos"}</em></button>`;q("qz-paso3").innerHTML=`<div class="qz-step-h"><div><span class="qz-num">3</span>Tipo de servicio</div><span class="sv-muted" style="font-size:12px">Se calculan los dos; elige cuál cotizar al cliente</span></div>
-      <div class="qz-cols">${l("consolidado","Consolidado","Comparte camión, paga por kilos",k.cons)}${l("exclusivo","Exclusivo","Camión dedicado · Tarifa Express",k.excl)}</div>`,q("qz-paso3").querySelectorAll("[data-qsvc]").forEach(n=>n.addEventListener("click",()=>{o.servicio=n.dataset.qsvc,o.guardadaFirma=null,go(),Y()}))}function Oo(e,a){const s=[],l=(i,f,m,z="#191c1d")=>s.push({nodo:!0,tag:i,label:f,icon:m,color:z}),n=e.retira==="CD";e.comunaRetiro?l("Retiro en fábrica",o.ptoRet?`${o.ptoRet.nombre} (${e.comunaRetiro})`:e.comunaRetiro,"factory",L.retiro):l(e.flujo==="EBE-DESP"?"Stock en centro":"Fábrica entrega en centro",C(a.cdOrigen||e.cdOrigen),"warehouse");const b=a.tramos.some(i=>i.key==="troncal2");return a.tramos.forEach(i=>{const f=fe(i.key);s.push({tramo:!0,tipo:f,label:i.label,monto:i.monto,det:[i.camion,i.ruta,i.regla].filter(Boolean).join(" · ")}),i.key==="retiro"?l("Centro de origen",C(a.cdOrigen),"warehouse"):i.key==="troncal1"?b?l("Hub","CD Quilicura","hub"):l(n?"Cliente retira en":"Centro destino",C(a.cdDestino),n?"person_pin_circle":"store",n?L.ultima:"#191c1d"):i.key==="troncal2"?l(n?"Cliente retira en":"Centro destino",C(a.cdDestino),n?"person_pin_circle":"store",n?L.ultima:"#191c1d"):i.key==="ultima"&&!n?l("Entrega",o.ptoDes?`${o.ptoDes.nombre} (${e.comunaDespacho})`:e.comunaDespacho,"local_shipping",L.ultima):i.key==="ultima"&&n&&a.cdOrigen===a.cdDestino?l("Cliente retira en",C(a.cdDestino),"person_pin_circle",L.ultima):["directo","directo_camion","exclusivo","express_directo"].includes(i.key)&&l(n?"Cliente retira en":"Entrega",n?C(a.cdDestino):e.comunaDespacho,n?"person_pin_circle":"local_shipping",L.ultima)}),a.tramos.some(i=>i.key==="troncal_ruta")&&l("Entrega en ruta",e.comunaDespacho,"local_shipping",L.ultima),s}function so(e,a){return[e.flujo,a,e.cdOrigen,e.comunaRetiro,e.cdDestino,e.comunaDespacho,e.kilos,o.ptoRet?.nombre||"",o.ptoDes?.nombre||""].join("|")}function Y(){const e=vo(),a=e==="exclusivo"?k.excl:k.cons,s=e==="exclusivo"?k.cons:k.excl,l={...k.input,servicio:e},n=l.kilos,b=to();let i;if(b.length||!a?.ok)i=b.length?`<div class="qz-missing"><span>Para cotizar falta:</span>${b.map(m=>`<div class="${m.ok?"is-ok":""}"><span class="material-symbols-outlined">${m.ok?"check_circle":"radio_button_unchecked"}</span>${p(m.lbl)}</div>`).join("")}</div>`:`<div class="qz-alert is-bad"><span class="material-symbols-outlined">error</span><span>${p(a?.error||"No se pudo cotizar.")}</span></div>`;else{const m=[];(a.alertas||[]).forEach(h=>m.push(["bad","warning",h])),s?.ok&&s.total<a.total&&m.push(["info","savings",`${e==="exclusivo"?"Consolidado":"Exclusivo"} cuesta ${T(a.total-s.total)} menos (${T(s.total)}).`]),n>28e3&&m.push(["warn","scale","Sobre 28.000 kg: se cotiza con el $/kg del camión de 28 Ton."]),(a.avisos||[]).forEach(h=>m.push(["warn","info",h]));const z=o.guardadaFirma===so(l,e);i=`<div class="qz-ruta">${p(a.ruta||"")}</div>
-        <div class="qz-steps">${Oo(l,a).map(h=>h.nodo?`<div class="qz-node"><span style="background:${h.color}"><span class="material-symbols-outlined">${h.icon}</span></span><div><small>${p(h.tag)}</small><b>${p(h.label||"—")}</b></div></div>`:`<div class="qz-leg"><div class="qz-leg-l"><i style="background:${L[h.tipo]}"></i></div><div class="qz-leg-b"><div><b>${p(h.label)}</b><strong>${T(h.monto)}</strong></div><small>${p(h.det)}</small></div></div>`).join("")}</div>
-        ${m.length?`<div class="qz-alerts">${m.map(([h,N,I])=>`<div class="qz-alert is-${h}"><span class="material-symbols-outlined">${N}</span><span>${p(I)}</span></div>`).join("")}</div>`:""}
+      </div>`;
+    const w = $('qz-paso2');
+    const cb = (id, items, fn) => { const el = w.querySelector(`[data-combo="${id}"]`); if (el) initCombo(el, items, fn); };
+    cb('qz-cd-origen', itemsCentros, (it) => { S.cdOrigen = it.value; recalcular(); });
+    cb('qz-cd-destino', itemsCentros, (it) => { S.cdDestino = it.value; recalcular(); });
+    cb('qz-comuna-retiro', itemsComunas, (it) => { S.comunaRetiro = it.label; w.querySelector('#qz-help-o').innerHTML = `Comuna <b>${esc(S.comunaRetiro)}</b> · ${ayudaComuna(S.comunaRetiro)}`; recalcular(); });
+    cb('qz-comuna-despacho', itemsComunas, (it) => { S.comunaDespacho = it.label; w.querySelector('#qz-help-d').innerHTML = `Comuna <b>${esc(S.comunaDespacho)}</b> · ${ayudaComuna(S.comunaDespacho)}`; recalcular(); });
+    wireNumIns(w, (k, v) => { S.kilos = v || ''; pintarEscala(); recalcularDiferido(); });
+    // (v3, rediseño 2-dic-2026) Retiro: proveedor → fábrica · Entrega: dirección autocompletada → comuna + coordenadas
+    const resolverComuna = cands => {
+      for (const n of cands || []) { const c = ctx.comunas.get(normComuna(String(n).replace(/^(comuna|provincia) de\s+/i, ''))); if (c && c.cds.length) return c.nombre; }
+      return null;
+    };
+    const aplicarPunto = (lado, p) => {
+      const kP = lado === 'o' ? 'ptoRet' : 'ptoDes', kC = lado === 'o' ? 'comunaRetiro' : 'comunaDespacho';
+      S[kP] = p; S.guardadaFirma = null;
+      if (!p) { S[kC] = ''; FOCO = lado; }
+      else {
+        const c = resolverComuna([p.comuna]) || null;
+        S[kC] = c || '';
+        if (!c) showAlert(`La comuna «${p.comuna || 'sin comuna'}» no tiene ruta asignada: elige la comuna de ${lado === 'o' ? 'retiro' : 'entrega'}.`, 'warning');
+        if (lado === 'o' && p.prov) S.provRet = p.prov;
+      }
+      pintarPaso2(); recalcular();
+    };
+    const cambioModo = (lado, modo) => {
+      const kM = lado === 'o' ? 'modoRet' : 'modoDes';
+      if (S[kM] === modo) return;
+      S[kM] = modo; aplicarPunto(lado, null);
+    };
+    const comunasLst = comunas.map(c => c.nombre);
+    const centroDe = n => (n ? ctx.comunas.get(normComuna(n)) : null) || null;
+    initRetiro(w.querySelector('[data-pto="o"]'), { modo: S.modoRet, prov: S.provRet, pto: S.ptoRet }, ev => {
+      if ('modo' in ev) return cambioModo('o', ev.modo);
+      if ('prov' in ev) {
+        if (ev.prov === S.provRet) return;
+        S.provRet = ev.prov; FOCO = 'o';
+        if (S.ptoRet && S.ptoRet.prov !== ev.prov) return aplicarPunto('o', null);
+        return pintarPaso2();
+      }
+      aplicarPunto('o', ev.pto);
+    }, { comunas: comunasLst, resolver: resolverComuna, centroDe, foco: FOCO === 'o' });
+    initEntrega(w.querySelector('[data-pto="d"]'), { modo: S.modoDes, pto: S.ptoDes }, ev => {
+      if ('modo' in ev) return cambioModo('d', ev.modo);
+      aplicarPunto('d', ev.pto);
+    }, { comunas: comunasLst, resolver: resolverComuna, centroDe, foco: FOCO === 'd' });
+    FOCO = null;
+    w.querySelector('#qz-pormat')?.addEventListener('click', () => { S.porMat = !S.porMat; if (S.porMat) S.kilos = Math.round(S.materiales.reduce((a, m) => a + kgCobrable(m), 0)) || ''; pintarPaso2(); recalcular(); });
+    initMateriales(w.querySelector('.qz-mat'), S, (soloPintar) => {
+      S.kilos = Math.round(S.materiales.reduce((a, x) => a + kgCobrable(x), 0)) || ''; S.guardadaFirma = null; pintarPaso2(); if (!soloPintar) recalcular();
+    });
+    w.querySelectorAll('[data-qkg]').forEach(b => b.addEventListener('click', () => { S.kilos = Number(b.dataset.qkg); pintarPaso2(); recalcular(); }));
+    pintarEscala();
+  }
+  function pintarEscala() {
+    const kg = Number(S.kilos) || 0;
+    const tipo = kg ? camionPorKilos(Math.min(kg, 28000)) : null;
+    const cap = ESCALA.find(e => e[0] === tipo)?.[1] || 28000;
+    const txt = !kg ? 'Ingresa los kilos y se asigna el camión.'
+      : kg > 28000 ? `Supera un camión de 28 t: sobre 28 t se cobra con el $/kg del camión de 28 Ton (${Math.ceil(kg / 28000)} camiones en tramos exclusivos)`
+      : `${tipo} · ocupa ${fmt(kg / cap * 100)}% de su capacidad`;
+    const el = $('qz-escala');
+    if (!el) return;
+    el.innerHTML = `<div class="qz-truck ${kg > 28000 ? 'is-over' : ''}"><span class="material-symbols-outlined">local_shipping</span>${esc(txt)}</div>
+      <div class="qz-scale">${ESCALA.map(([t, c, l]) => { const on = t === tipo, pas = tipo && c < cap; return `<div class="${on ? 'is-on' : pas ? 'is-past' : ''}" title="Hasta ${fmt(c)} kg"><i></i><span>${l}</span></div>`; }).join('')}</div>`;
+    container.querySelectorAll('[data-qkg]').forEach(b => b.classList.toggle('is-on', Number(b.dataset.qkg) === kg));
+  }
+
+  // ── Cálculo (Consolidado y Exclusivo a la vez) ──────────────────────────
+  function leerInput(servicio) {
+    const f = flujoActual(), def = FLUJOS[f];
+    return {
+      flujo: f, tipoNegocio: def.tipo, servicio,
+      cdOrigen: def.origen === 'CENTRO' ? S.cdOrigen : '',
+      comunaRetiro: def.origen === 'COMUNA' ? String(S.comunaRetiro || '').trim() : '',
+      cdDestino: def.destino === 'CENTRO' ? S.cdDestino : '',
+      comunaDespacho: def.destino === 'COMUNA' ? String(S.comunaDespacho || '').trim() : '',
+      kilos: Number(S.kilos) || 0,
+      retira: def.destino === 'CENTRO' ? 'CD' : 'NO',
+    };
+  }
+  function faltantes() {
+    const def = FLUJOS[flujoActual()];
+    const out = [];
+    if (def.origen === 'COMUNA') out.push({ k: 'origen', lbl: S.modoRet === 'fabrica' && !S.ptoRet ? 'Fábrica de retiro' : 'Comuna de retiro', ok: !!S.comunaRetiro && !!ctx.comunas.get(normComuna(S.comunaRetiro)) });
+    else out.push({ k: 'origen', lbl: 'Centro de origen', ok: !!S.cdOrigen });
+    if (def.destino === 'CENTRO') out.push({ k: 'destino', lbl: 'Centro donde retira el cliente', ok: !!S.cdDestino });
+    else out.push({ k: 'destino', lbl: S.modoDes === 'direccion' && !S.ptoDes ? 'Dirección de entrega' : 'Comuna de entrega', ok: !!S.comunaDespacho && !!ctx.comunas.get(normComuna(S.comunaDespacho)) });
+    out.push({ k: 'kilos', lbl: 'Kilos a cotizar', ok: Number(S.kilos) > 0 });
+    return out.filter(x => !x.ok).length ? out : [];
+  }
+  let kmToken = 0, tDif = null;
+  const recalcularDiferido = () => { clearTimeout(tDif); tDif = setTimeout(recalcular, 200); };
+  function recalcular() {
+    S.copiado = false;
+    const base = leerInput('consolidado');
+    // (2-dic-2026, v3) km reales de ida: centro → punto exacto (retiro / entrega) y punto → punto (directo).
+    // Sin punto exacto se usa la comuna (como antes). Distancias con caché en BD + OSRM.
+    const defF = FLUJOS[base.flujo], calz = defF.origen === 'COMUNA';
+    const LL = o => (o && o.lat != null && o.lon != null ? { lat: Number(o.lat), lon: Number(o.lon) } : null);
+    const cdLL = g => LL(ctx.grupoInfo.get(g));
+    const comLL = n => LL(ctx.comunas.get(normComuna(n)));
+    const pares = [], kmPunto = { retiro: {}, despacho: {} };
+    let kmInfo = null;
+    const pRet = LL(S.ptoRet), pDes = LL(S.ptoDes);
+    if (calz && pRet && base.comunaRetiro) new Set([...cdsDeComuna(ctx, base.comunaRetiro), HUB_GRUPO]).forEach(g => { const c = cdLL(g); if (!c) return; pares.push([c, pRet]); const k = kmConocido(c, pRet); if (k) kmPunto.retiro[g] = k.km; });
+    if (defF.destino === 'COMUNA' && pDes && base.comunaDespacho) new Set([...cdsDeComuna(ctx, base.comunaDespacho), ...(calz ? [] : [base.cdOrigen])]).forEach(g => { const c = cdLL(g); if (!c) return; pares.push([c, pDes]); const k = kmConocido(c, pDes); if (k) kmPunto.despacho[g] = k.km; });
+    if (calz && base.comunaRetiro) {
+      const A = pRet || comLL(base.comunaRetiro);
+      const B = defF.destino === 'CENTRO' ? cdLL(base.cdDestino) : (pDes || (base.comunaDespacho ? comLL(base.comunaDespacho) : null));
+      if (A && B) { pares.push([A, B]); const k = kmConocido(A, B); if (k) { kmPunto.directo = k.km; kmInfo = k; } }
+    }
+    if (pares.length) { const token = ++kmToken; asegurarKms(pares).then(cambio => { if (cambio && token === kmToken) recalcular(); }); }
+    const correr = servicio => {
+      const inp = { ...base, servicio, kmPunto };
+      if (kmInfo) inp.kmDirecto = kmInfo.km;
+      const r = cotizar(ctx, inp);
+      if (kmInfo?.estimado && r.ok) r.avisos.push(`Distancia directa estimada en línea recta × 1,3 (${fmt(kmInfo.km, 1)} km): no se pudo consultar la ruta por carretera.`);
+      if (r.ok && ((S.ptoRet && S.ptoRet.lat == null) || (S.ptoDes && S.ptoDes.lat == null))) r.avisos.push('Un punto exacto no tiene coordenadas: ese tramo se cotiza con los km de la ruta de la comuna.');
+      return r;
+    };
+    R.cons = correr('consolidado');
+    R.excl = correr('exclusivo');
+    R.input = base;
+    R.kmInfo = kmInfo;
+    const falta = faltantes();
+    container.querySelectorAll('.qz-field[data-f]').forEach(el => el.classList.toggle('is-bad', S.tocado && falta.some(x => x.k === el.dataset.f && !x.ok)));
+    pintarPaso3();
+    pintarResultado();
+  }
+  function servicioSel() {
+    if (S.servicio) return S.servicio;
+    if (R.cons?.ok && R.excl?.ok) return R.cons.total <= R.excl.total ? 'consolidado' : 'exclusivo';
+    return R.excl?.ok && !R.cons?.ok ? 'exclusivo' : 'consolidado';
+  }
+
+  // ── Paso 3 ──────────────────────────────────────────────────────────────
+  function pintarPaso3() {
+    const sel = servicioSel();
+    const kg = Number(S.kilos) || 0;
+    const mejor = R.cons?.ok && R.excl?.ok ? (R.cons.total <= R.excl.total ? 'consolidado' : 'exclusivo') : null;
+    const card = (k, lbl, sub, r) => `<button class="qz-svc ${sel === k ? 'is-on' : ''}" data-chip data-qsvc="${k}">
+      ${mejor === k ? '<span class="qz-best">Menor costo</span>' : ''}
+      <b>${lbl}</b><small>${sub}</small>
+      <strong>${r?.ok ? clp(r.total) : '—'}</strong><em>${r?.ok && kg ? clp(r.total / kg) + ' por kg' : 'completa los datos'}</em></button>`;
+    $('qz-paso3').innerHTML = `<div class="qz-step-h"><div><span class="qz-num">3</span>Tipo de servicio</div><span class="sv-muted" style="font-size:12px">Se calculan los dos; elige cuál cotizar al cliente</span></div>
+      <div class="qz-cols">${card('consolidado', 'Consolidado', 'Comparte camión, paga por kilos', R.cons)}${card('exclusivo', 'Exclusivo', 'Camión dedicado · Tarifa Express', R.excl)}</div>`;
+    $('qz-paso3').querySelectorAll('[data-qsvc]').forEach(b => b.addEventListener('click', () => { S.servicio = b.dataset.qsvc; S.guardadaFirma = null; pintarPaso3(); pintarResultado(); }));
+  }
+
+  // ── Resultado ───────────────────────────────────────────────────────────
+  function pasos(input, res) {
+    const out = [];
+    const nodo = (tag, label, icon, color = '#191c1d') => out.push({ nodo: true, tag, label, icon, color });
+    const clienteRetira = input.retira === 'CD';
+    if (input.comunaRetiro) nodo('Retiro en fábrica', S.ptoRet ? `${S.ptoRet.nombre} (${input.comunaRetiro})` : input.comunaRetiro, 'factory', COL.retiro);
+    else nodo(input.flujo === 'EBE-DESP' ? 'Stock en centro' : 'Fábrica entrega en centro', nomG(res.cdOrigen || input.cdOrigen), 'warehouse');
+    const hayT2 = res.tramos.some(t => t.key === 'troncal2');
+    res.tramos.forEach(t => {
+      const tipo = tipoTramo(t.key);
+      out.push({ tramo: true, tipo, label: t.label, monto: t.monto, det: [t.camion, t.ruta, t.regla].filter(Boolean).join(' · ') });
+      if (t.key === 'retiro') nodo('Centro de origen', nomG(res.cdOrigen), 'warehouse');
+      else if (t.key === 'troncal1') { if (hayT2) nodo('Hub', 'CD Quilicura', 'hub'); else nodo(clienteRetira ? 'Cliente retira en' : 'Centro destino', nomG(res.cdDestino), clienteRetira ? 'person_pin_circle' : 'store', clienteRetira ? COL.ultima : '#191c1d'); }
+      else if (t.key === 'troncal2') nodo(clienteRetira ? 'Cliente retira en' : 'Centro destino', nomG(res.cdDestino), clienteRetira ? 'person_pin_circle' : 'store', clienteRetira ? COL.ultima : '#191c1d');
+      else if (t.key === 'ultima' && !clienteRetira) nodo('Entrega', S.ptoDes ? `${S.ptoDes.nombre} (${input.comunaDespacho})` : input.comunaDespacho, 'local_shipping', COL.ultima);
+      else if (t.key === 'ultima' && clienteRetira && res.cdOrigen === res.cdDestino) nodo('Cliente retira en', nomG(res.cdDestino), 'person_pin_circle', COL.ultima);
+      else if (['directo', 'directo_camion', 'exclusivo', 'express_directo'].includes(t.key)) nodo(clienteRetira ? 'Cliente retira en' : 'Entrega', clienteRetira ? nomG(res.cdDestino) : input.comunaDespacho, clienteRetira ? 'person_pin_circle' : 'local_shipping', COL.ultima);
+    });
+    if (res.tramos.some(t => t.key === 'troncal_ruta')) nodo('Entrega en ruta', input.comunaDespacho, 'local_shipping', COL.ultima);
+    return out;
+  }
+  function firma(input, servicio) { return [input.flujo, servicio, input.cdOrigen, input.comunaRetiro, input.cdDestino, input.comunaDespacho, input.kilos, S.ptoRet?.nombre || '', S.ptoDes?.nombre || ''].join('|'); }
+  function pintarResultado() {
+    const sel = servicioSel();
+    const res = sel === 'exclusivo' ? R.excl : R.cons;
+    const otro = sel === 'exclusivo' ? R.cons : R.excl;
+    const input = { ...R.input, servicio: sel };
+    const kg = input.kilos;
+    const falta = faltantes();
+    let cuerpo;
+    if (falta.length || !res?.ok) {
+      cuerpo = falta.length
+        ? `<div class="qz-missing"><span>Para cotizar falta:</span>${falta.map(f => `<div class="${f.ok ? 'is-ok' : ''}"><span class="material-symbols-outlined">${f.ok ? 'check_circle' : 'radio_button_unchecked'}</span>${esc(f.lbl)}</div>`).join('')}</div>`
+        : `<div class="qz-alert is-bad"><span class="material-symbols-outlined">error</span><span>${esc(res?.error || 'No se pudo cotizar.')}</span></div>`;
+    } else {
+      const alertas = [];
+      (res.alertas || []).forEach(a => alertas.push(['bad', 'warning', a]));
+      if (otro?.ok && otro.total < res.total) alertas.push(['info', 'savings', `${sel === 'exclusivo' ? 'Consolidado' : 'Exclusivo'} cuesta ${clp(res.total - otro.total)} menos (${clp(otro.total)}).`]);
+      if (kg > 28000) alertas.push(['warn', 'scale', 'Sobre 28.000 kg: se cotiza con el $/kg del camión de 28 Ton.']);
+      (res.avisos || []).forEach(a => alertas.push(['warn', 'info', a]));
+      const guardada = S.guardadaFirma === firma(input, sel);
+      cuerpo = `<div class="qz-ruta">${esc(res.ruta || '')}</div>
+        <div class="qz-steps">${pasos(input, res).map(p => p.nodo
+          ? `<div class="qz-node"><span style="background:${p.color}"><span class="material-symbols-outlined">${p.icon}</span></span><div><small>${esc(p.tag)}</small><b>${esc(p.label || '—')}</b></div></div>`
+          : `<div class="qz-leg"><div class="qz-leg-l"><i style="background:${COL[p.tipo]}"></i></div><div class="qz-leg-b"><div><b>${esc(p.label)}</b><strong>${clp(p.monto)}</strong></div><small>${esc(p.det)}</small></div></div>`).join('')}</div>
+        ${alertas.length ? `<div class="qz-alerts">${alertas.map(([t, ic, x]) => `<div class="qz-alert is-${t}"><span class="material-symbols-outlined">${ic}</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
         <div class="qz-acts">
-          <button class="sv-btn-p" id="qz-save" ${z?"disabled":""}><span class="material-symbols-outlined">${z?"check":"bookmark_add"}</span>${z?"Cotización guardada":"Guardar cotización"}</button>
-          <button class="sv-btn" data-chip id="qz-copy" title="Copiar resumen para enviar al cliente"><span class="material-symbols-outlined">${o.copiado?"check":"content_copy"}</span>${o.copiado?"Copiado":"Copiar"}</button>
-        </div>`}const f=!b.length&&a?.ok;q("qz-res").innerHTML=`<div class="sv-card qz-res-card">
-      <div class="qz-res-h"><div><small>Precio al cliente · ${e==="exclusivo"?"Exclusivo":"Consolidado"}</small>
-        <strong class="${f?"":"is-empty"}">${f?T(a.total):"$0"}</strong>
-        <span>${f?`${T(a.total/n)} por kg · ${P(n)} kg`:"Completa los datos para cotizar"}</span></div>
-        <span class="qz-id">ID ${p(o.quoteId)}</span></div>
-      ${i}
+          <button class="sv-btn-p" id="qz-save" ${guardada ? 'disabled' : ''}><span class="material-symbols-outlined">${guardada ? 'check' : 'bookmark_add'}</span>${guardada ? 'Cotización guardada' : 'Guardar cotización'}</button>
+          <button class="sv-btn" data-chip id="qz-copy" title="Copiar resumen para enviar al cliente"><span class="material-symbols-outlined">${S.copiado ? 'check' : 'content_copy'}</span>${S.copiado ? 'Copiado' : 'Copiar'}</button>
+        </div>`;
+    }
+    const ok = !falta.length && res?.ok;
+    $('qz-res').innerHTML = `<div class="sv-card qz-res-card">
+      <div class="qz-res-h"><div><small>Precio al cliente · ${sel === 'exclusivo' ? 'Exclusivo' : 'Consolidado'}</small>
+        <strong class="${ok ? '' : 'is-empty'}">${ok ? clp(res.total) : '$0'}</strong>
+        <span>${ok ? `${clp(res.total / kg)} por kg · ${fmt(kg)} kg` : 'Completa los datos para cotizar'}</span></div>
+        <span class="qz-id">ID ${esc(S.quoteId)}</span></div>
+      ${cuerpo}
       <div class="qz-foot">Valor neto · IVA no incluido · el tipo de camión se asigna por tramo según los kilos</div>
-    </div>`,q("qz-save")?.addEventListener("click",()=>_o(l,a,e)),q("qz-copy")?.addEventListener("click",()=>wo(l,a,e)),ko(l,f?a:null)}function ho(e){const a=e.comunaRetiro?o.ptoRet?`${o.ptoRet.nombre} (${e.comunaRetiro})`:e.comunaRetiro:C(e.cdOrigen),s=e.retira==="CD"?`Retira ${C(e.cdDestino)}`:o.ptoDes?`${o.ptoDes.nombre} (${e.comunaDespacho})`:e.comunaDespacho;return{origen:a,destino:s}}function _o(e,a,s){const{origen:l,destino:n}=ho(e);if(!ie({firma:so(e,s),id:o.quoteId,fecha:new Date().toLocaleString("es-CL",{dateStyle:"short",timeStyle:"short"}),negocio:e.tipoNegocio,flujo:e.flujo,servicio:s==="exclusivo"?"Exclusivo":"Consolidado",origen:l,destino:n,kilos:e.kilos,monto:a.total,input:{flujo:e.flujo,servicio:s,cdOrigen:e.cdOrigen,comunaRetiro:e.comunaRetiro,cdDestino:e.cdDestino,comunaDespacho:e.comunaDespacho,kilos:e.kilos,ptoRet:o.ptoRet,ptoDes:o.ptoDes}})){Q("No se pudo guardar la cotización en este navegador.","error");return}te({id:`${o.quoteId}-${Date.now()}`,fecha:new Date().toISOString(),origen:l,destino:n,vehiculo:a.camionMilla||null,estado:"cotizada",monto:a.total,id_centro:a.cdOrigen||null,flujo:e.flujo,servicio:s,kilos:e.kilos,materiales:o.porMat&&o.materiales.length?o.materiales:null,detalle:{ruta:a.ruta,tramos:a.tramos.map(i=>({label:i.label,monto:i.monto,regla:i.regla,camion:i.camion,ruta:i.ruta})),cdOrigen:a.cdOrigen,cdDestino:a.cdDestino,ptoRetiro:o.ptoRet,ptoEntrega:o.ptoDes,comunaRetiro:e.comunaRetiro,comunaDespacho:e.comunaDespacho}}).then(i=>{i||console.warn("No se pudo registrar la cotización en el historial de la base.")}),o.guardadaFirma=so(e,s),Q("Cotización guardada en «Mis cotizaciones recientes».","success"),Y(),bo()}async function wo(e,a,s){const{origen:l,destino:n}=ho(e),b=[`Cotización EBEMA ${o.quoteId}`,`${e.flujo} · ${s==="exclusivo"?"Exclusivo":"Consolidado"}`,`${l} → ${n} · ${P(e.kilos)} kg`,"",...a.tramos.filter(i=>i.monto!==0||i.key==="ultima").map(i=>`• ${i.label}: ${T(i.monto)}`),"",`Total: ${T(a.total)} + IVA (${T(a.total/e.kilos)} por kg)`,"Valor neto, IVA no incluido."];try{await navigator.clipboard.writeText(b.join(`
-`)),o.copiado=!0}catch{Q("No se pudo copiar al portapapeles.","error")}Y()}function bo(){const e=xo();q("qz-hist").innerHTML=`<div class="tf-tabletitle"><div><h3>Mis cotizaciones recientes</h3><small>${P(e.length)} guardadas · últimas ${Eo}</small></div></div>
+    </div>`;
+    $('qz-save')?.addEventListener('click', () => guardar(input, res, sel));
+    $('qz-copy')?.addEventListener('click', () => copiar(input, res, sel));
+    pintarMapa(input, ok ? res : null);
+  }
+
+  // ── Guardar / copiar / historial ────────────────────────────────────────
+  function textos(input) {
+    const origen = input.comunaRetiro ? (S.ptoRet ? `${S.ptoRet.nombre} (${input.comunaRetiro})` : input.comunaRetiro) : nomG(input.cdOrigen);
+    const destino = input.retira === 'CD' ? `Retira ${nomG(input.cdDestino)}` : (S.ptoDes ? `${S.ptoDes.nombre} (${input.comunaDespacho})` : input.comunaDespacho);
+    return { origen, destino };
+  }
+  function guardar(input, res, sel) {
+    const { origen, destino } = textos(input);
+    const ok = saveRecentQuote({
+      firma: firma(input, sel), id: S.quoteId,
+      fecha: new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
+      negocio: input.tipoNegocio, flujo: input.flujo, servicio: sel === 'exclusivo' ? 'Exclusivo' : 'Consolidado',
+      origen, destino, kilos: input.kilos, monto: res.total,
+      input: { flujo: input.flujo, servicio: sel, cdOrigen: input.cdOrigen, comunaRetiro: input.comunaRetiro, cdDestino: input.cdDestino, comunaDespacho: input.comunaDespacho, kilos: input.kilos, ptoRet: S.ptoRet, ptoDes: S.ptoDes },
+    });
+    if (!ok) { showAlert('No se pudo guardar la cotización en este navegador.', 'error'); return; }
+    // (v3) Historial en BD con el detalle de la cotización
+    guardarCotizacionBD({ id: `${S.quoteId}-${Date.now()}`, fecha: new Date().toISOString(), origen, destino, vehiculo: res.camionMilla || null, estado: 'cotizada', monto: res.total,
+      id_centro: res.cdOrigen || null, flujo: input.flujo, servicio: sel, kilos: input.kilos, materiales: S.porMat && S.materiales.length ? S.materiales : null,
+      detalle: { ruta: res.ruta, tramos: res.tramos.map(t => ({ label: t.label, monto: t.monto, regla: t.regla, camion: t.camion, ruta: t.ruta })), cdOrigen: res.cdOrigen, cdDestino: res.cdDestino,
+        ptoRetiro: S.ptoRet, ptoEntrega: S.ptoDes, comunaRetiro: input.comunaRetiro, comunaDespacho: input.comunaDespacho } })
+      .then(okBD => { if (!okBD) console.warn('No se pudo registrar la cotización en el historial de la base.'); });
+    S.guardadaFirma = firma(input, sel);
+    showAlert('Cotización guardada en «Mis cotizaciones recientes».', 'success');
+    pintarResultado();
+    pintarHistorial();
+  }
+  async function copiar(input, res, sel) {
+    const { origen, destino } = textos(input);
+    const lineas = [
+      `Cotización EBEMA ${S.quoteId}`,
+      `${input.flujo} · ${sel === 'exclusivo' ? 'Exclusivo' : 'Consolidado'}`,
+      `${origen} → ${destino} · ${fmt(input.kilos)} kg`,
+      '',
+      ...res.tramos.filter(t => t.monto !== 0 || t.key === 'ultima').map(t => `• ${t.label}: ${clp(t.monto)}`),
+      '',
+      `Total: ${clp(res.total)} + IVA (${clp(res.total / input.kilos)} por kg)`,
+      'Valor neto, IVA no incluido.',
+    ];
+    try { await navigator.clipboard.writeText(lineas.join('\n')); S.copiado = true; }
+    catch (e) { showAlert('No se pudo copiar al portapapeles.', 'error'); }
+    pintarResultado();
+  }
+  function pintarHistorial() {
+    const list = loadRecentQuotes();
+    $('qz-hist').innerHTML = `<div class="tf-tabletitle"><div><h3>Mis cotizaciones recientes</h3><small>${fmt(list.length)} guardadas · últimas ${RECENT_QUOTES_MAX}</small></div></div>
       <div class="sv-tablewrap" style="max-height:none"><table class="sv-table" style="min-width:820px">
         <thead><tr><th>Fecha</th><th>Flujo · servicio</th><th>Origen → destino</th><th class="r">Kilos</th><th class="r">Monto neto</th><th></th></tr></thead>
-        <tbody>${e.length?e.map((a,s)=>`<tr style="cursor:default"><td class="sv-mono">${p(a.fecha)}</td>
-          <td><span class="qz-flujo ${a.negocio==="CALZADA"?"is-calzada":""}">${p(a.flujo||a.negocio||"")}</span> ${p(a.servicio||"")}</td>
-          <td>${p(a.origen)} → ${p(a.destino)}</td><td class="r">${P(a.kilos)}</td><td class="r"><b>${T(a.monto)}</b></td>
-          <td style="text-align:right">${a.input?`<button class="sv-btn" data-chip data-qreuse="${s}"><span class="material-symbols-outlined">replay</span>Reusar</button>`:'<span class="sv-muted" style="font-size:12px">sin datos para reusar</span>'}</td></tr>`).join(""):'<tr class="sv-empty"><td colspan="6">Aún no guardas cotizaciones. Usa «Guardar cotización» en el resultado.</td></tr>'}</tbody>
-      </table></div>`,q("qz-hist").querySelectorAll("[data-qreuse]").forEach(a=>a.addEventListener("click",()=>{const s=e[Number(a.dataset.qreuse)]?.input;if(!s)return;const[l,n]=me[s.flujo]||["stock","despacho"];Object.assign(o,{desde:l,hasta:n,cdOrigen:s.cdOrigen||V,comunaRetiro:s.comunaRetiro||"",cdDestino:s.cdDestino||"",comunaDespacho:s.comunaDespacho||"",kilos:s.kilos||"",servicio:s.servicio||null,quoteId:D(),guardadaFirma:null,ptoRet:s.ptoRet||null,ptoDes:s.ptoDes||null,provRet:s.ptoRet?.prov||null,modoRet:s.ptoRet||!s.comunaRetiro?"fabrica":"comuna",modoDes:s.ptoDes||!s.comunaDespacho?"direccion":"comuna",porMat:!1,materiales:[],matEdit:null}),W(),S(),x(),c.querySelector(".sv-view")?.scrollIntoView({behavior:"smooth",block:"start"})}))}function no(){const e=q("qz-admin");if(!A){e.innerHTML="";return}const a=[...new Set([...Object.keys(Vo),...E.map(n=>n.grupo)])],s=zo($);e.innerHTML=`<div class="sv-dr-bg" id="qz-admin-bg"></div>
+        <tbody>${list.length ? list.map((q, i) => `<tr style="cursor:default"><td class="sv-mono">${esc(q.fecha)}</td>
+          <td><span class="qz-flujo ${q.negocio === 'CALZADA' ? 'is-calzada' : ''}">${esc(q.flujo || q.negocio || '')}</span> ${esc(q.servicio || '')}</td>
+          <td>${esc(q.origen)} → ${esc(q.destino)}</td><td class="r">${fmt(q.kilos)}</td><td class="r"><b>${clp(q.monto)}</b></td>
+          <td style="text-align:right">${q.input ? `<button class="sv-btn" data-chip data-qreuse="${i}"><span class="material-symbols-outlined">replay</span>Reusar</button>` : '<span class="sv-muted" style="font-size:12px">sin datos para reusar</span>'}</td></tr>`).join('')
+          : '<tr class="sv-empty"><td colspan="6">Aún no guardas cotizaciones. Usa «Guardar cotización» en el resultado.</td></tr>'}</tbody>
+      </table></div>`;
+    $('qz-hist').querySelectorAll('[data-qreuse]').forEach(b => b.addEventListener('click', () => {
+      const q = list[Number(b.dataset.qreuse)]?.input;
+      if (!q) return;
+      const [d, h] = DESDE_HASTA[q.flujo] || ['stock', 'despacho'];
+      Object.assign(S, { desde: d, hasta: h, cdOrigen: q.cdOrigen || HUB_GRUPO, comunaRetiro: q.comunaRetiro || '', cdDestino: q.cdDestino || '', comunaDespacho: q.comunaDespacho || '', kilos: q.kilos || '', servicio: q.servicio || null, quoteId: nuevoId(), guardadaFirma: null,
+        ptoRet: q.ptoRet || null, ptoDes: q.ptoDes || null, provRet: q.ptoRet?.prov || null, modoRet: q.ptoRet || !q.comunaRetiro ? 'fabrica' : 'comuna', modoDes: q.ptoDes || !q.comunaDespacho ? 'direccion' : 'comuna', porMat: false, materiales: [], matEdit: null });
+      pintarPaso1(); pintarPaso2(); recalcular();
+      container.querySelector('.sv-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  }
+
+  // ── Panel OWNER: tarifas de retiro troncal (Regla B) ────────────────────
+  function pintarAdmin() {
+    const box = $('qz-admin');
+    if (!admin) { box.innerHTML = ''; return; }
+    const lista = [...new Set([...Object.keys(RETIRO_TRONCAL_DEFAULT), ...grupos.map(g => g.grupo)])];
+    const guard = getRetiroTroncalTarifas(ccfg);
+    box.innerHTML = `<div class="sv-dr-bg" id="qz-admin-bg"></div>
       <aside class="sv-dr" role="dialog" aria-label="Tarifas de retiro troncal">
         <div class="sv-dr-h"><div><div class="sv-dr-k">Sólo perfil OWNER</div><div class="sv-dr-t" style="font-family:inherit">Tarifas de retiro troncal (Regla B)</div></div>
           <button class="sv-iconbtn" data-chip id="qz-admin-x" title="Cerrar"><span class="material-symbols-outlined">close</span></button></div>
         <div class="sv-dr-b">
           <div class="sv-dr-note">Monto fijo cuando el camión troncal del centro de destino recoge la carga en una comuna de la RM con ruta de retiro menor a 35 km. El cotizador lo compara con la primera milla local y aplica el menor. En 0 se desactiva.</div>
-          <table class="sv-table"><tbody>${a.map(n=>`<tr style="cursor:default"><td><span class="sv-b">${p(C(n))}</span><div class="sv-sub">${p(n)}</div></td>
-            <td class="r">${Do("rt|"+n,A[n]??0,{pre:"$",w:"130px",changed:Number(A[n]||0)!==Number(s[n]||0),label:"Retiro troncal "+C(n)})}</td></tr>`).join("")}</tbody></table>
+          <table class="sv-table"><tbody>${lista.map(g => `<tr style="cursor:default"><td><span class="sv-b">${esc(nomG(g))}</span><div class="sv-sub">${esc(g)}</div></td>
+            <td class="r">${numIn('rt|' + g, admin[g] ?? 0, { pre: '$', w: '130px', changed: Number(admin[g] || 0) !== Number(guard[g] || 0), label: 'Retiro troncal ' + nomG(g) })}</td></tr>`).join('')}</tbody></table>
         </div>
         <div class="sv-dr-f"><button class="sv-btn" data-chip id="qz-admin-c">Cancelar</button><button class="sv-btn-p" id="qz-admin-s"><span class="material-symbols-outlined">save</span>Guardar tarifas</button></div>
-      </aside>`;const l=()=>{A=null,no()};q("qz-admin-bg").addEventListener("click",l),q("qz-admin-x").addEventListener("click",l),q("qz-admin-c").addEventListener("click",l),yo(e,(n,b)=>{A[n.slice(3)]=Math.max(0,Math.round(b))}),q("qz-admin-s").addEventListener("click",()=>{$.retiroTroncal={...A},Ho(g,{syncOnly:["clientTariffConfig"]}),Q("Tarifas de retiro troncal guardadas.","success"),A=null,no(),x()})}q("qz-admin-open")?.addEventListener("click",()=>{A={...zo($)},no()}),q("qz-reset").addEventListener("click",()=>{Object.assign(o,{desde:"stock",hasta:"despacho",cdOrigen:V,comunaRetiro:"",cdDestino:"",comunaDespacho:"",kilos:"",servicio:null,quoteId:D(),guardadaFirma:null,tocado:!1,ptoRet:null,ptoDes:null,provRet:null,modoRet:"fabrica",modoDes:"direccion",porMat:!1,materiales:[],matEdit:null}),W(),S(),x()});let F=null,U=null,oo=null,$o=0,j=null;Qo().then(e=>{if(j=e,!document.getElementById("quote-fleet-map"))return;F=j.map("quote-fleet-map").setView([-36.5,-71.5],5),j.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,subdomains:"abc",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Rutas: OSRM'}).addTo(F),U=j.layerGroup().addTo(F);const a=j.control({position:"bottomleft"});a.onAdd=()=>{const s=j.DomUtil.create("div");return s.style.cssText='background:rgba(255,255,255,.92);padding:6px 8px;border-radius:6px;font:11px "Hanken Grotesk",Arial;line-height:16px;box-shadow:0 1px 4px rgba(0,0,0,.2)',s.innerHTML=ce.map(([l,n])=>`<div><span style="display:inline-block;width:18px;height:4px;background:${L[l]};vertical-align:middle;margin-right:6px;border-radius:2px"></span>${n}</div>`).join(""),s},a.addTo(F),oo&&ko(oo.input,oo.res)}).catch(e=>{console.error("Error al cargar Leaflet:",e);const a=document.getElementById("quote-fleet-map");a&&(a.innerHTML='<div class="qz-map-empty">Mapa no disponible.</div>')});async function ko(e,a){if(oo={input:e,res:a},!F||!U)return;const s=++$o;if(U.clearLayers(),!a||!a.ok)return;const l=d.comunas.get(w(e.comunaRetiro)),n=d.comunas.get(w(e.comunaDespacho)),b=d.grupoInfo.get(a.cdOrigen),i=d.grupoInfo.get(a.cdDestino),f=d.grupoInfo.get(V),m=(u,y,H)=>u&&u.lat!=null&&u.lon!=null?{ll:[Number(u.lat),Number(u.lon)],nombre:y,tipo:H}:null,z=o.ptoRet&&o.ptoRet.lat!=null?m(o.ptoRet,`Retiro: ${o.ptoRet.nombre}`,"retiro"):m(l,`Retiro: ${l?.nombre||""}`,"retiro"),h=m(b,`CD ${b?.cdNombre||""}`,"cd"),N=m(f,"Hub Quilicura","cd"),I=m(i,`CD ${i?.cdNombre||""}`,"cd"),t=o.ptoDes&&o.ptoDes.lat!=null?m(o.ptoDes,`Entrega: ${o.ptoDes.nombre}`,"despacho"):m(n,`Entrega: ${n?.nombre||""}`,"despacho"),r=[];a.tramos.forEach(u=>{u.key==="retiro"?r.push([z,h,"retiro",u]):u.key==="troncal1"?r.push([h,a.tramos.some(y=>y.key==="troncal2")?N:I,"troncal",u]):u.key==="troncal2"?r.push([N,I,"troncal",u]):u.key==="troncal_ruta"?r.push([h,t,"troncal",u]):u.key==="ultima"&&e.retira!=="CD"?r.push([I,t,"ultima",u]):["directo","directo_camion","exclusivo","express_directo"].includes(u.key)&&r.push([e.comunaRetiro?z:h,e.retira==="CD"?I:t,"directo",u])});const v=r.filter(([u,y])=>u&&y&&(u.ll[0]!==y.ll[0]||u.ll[1]!==y.ll[1])),O=[];v.forEach(([u,y])=>{[u,y].forEach(H=>{O.some(G=>G.nombre===H.nombre)||O.push(H)})}),O.length||[z,h,t].filter(Boolean).forEach(u=>O.push(u));const _=[];O.forEach((u,y)=>{const H=u.tipo==="retiro"?L.retiro:u.tipo==="despacho"?L.ultima:"#191c1d";j.marker(u.ll,{icon:j.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:`<div style="width:24px;height:24px;border-radius:50%;background:${H};color:#fff;font:bold 12px Arial;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)">${y+1}</div>`})}).addTo(U).bindTooltip(`${y+1}. ${p(u.nombre)}`,{direction:"top",offset:[0,-10]}),_.push(u.ll)}),_.length>1?F.fitBounds(_,{padding:[40,40]}):_.length===1&&F.setView(_[0],10);const Ao=v.map(([u,y,H,G])=>j.polyline([u.ll,y.ll],{color:L[H],weight:3,dashArray:"6 6",opacity:.8}).addTo(U).bindTooltip(`${p(G.label)} · ${T(G.monto)}`,{sticky:!0})),jo=await Promise.all(v.map(([u,y])=>le(u.ll,y.ll)));s===$o&&(jo.forEach((u,y)=>{if(!u)return;const[,,H,G]=v[y];U.removeLayer(Ao[y]),j.polyline(u,{color:L[H],weight:5,opacity:.85}).addTo(U).bindTooltip(`${p(G.label)} · ${T(G.monto)}`,{sticky:!0}),u.forEach(No=>_.push(No))}),_.length>1&&F.fitBounds(_,{padding:[30,30]}))}c.addEventListener("focusout",()=>{o.tocado||(o.tocado=!0)},{once:!0}),W(),S(),x(),bo()}export{De as renderRatesView};
+      </aside>`;
+    const cerrar = () => { admin = null; pintarAdmin(); };
+    $('qz-admin-bg').addEventListener('click', cerrar);
+    $('qz-admin-x').addEventListener('click', cerrar);
+    $('qz-admin-c').addEventListener('click', cerrar);
+    wireNumIns(box, (k, v) => { admin[k.slice(3)] = Math.max(0, Math.round(v)); });
+    $('qz-admin-s').addEventListener('click', () => {
+      ccfg.retiroTroncal = { ...admin };
+      saveDatabase(db, { syncOnly: ['clientTariffConfig'] });
+      showAlert('Tarifas de retiro troncal guardadas.', 'success');
+      admin = null; pintarAdmin(); recalcular();
+    });
+  }
+  $('qz-admin-open')?.addEventListener('click', () => { admin = { ...getRetiroTroncalTarifas(ccfg) }; pintarAdmin(); });
+  $('qz-reset').addEventListener('click', () => {
+    Object.assign(S, { desde: 'stock', hasta: 'despacho', cdOrigen: HUB_GRUPO, comunaRetiro: '', cdDestino: '', comunaDespacho: '', kilos: '', servicio: null, quoteId: nuevoId(), guardadaFirma: null, tocado: false,
+      ptoRet: null, ptoDes: null, provRet: null, modoRet: 'fabrica', modoDes: 'direccion', porMat: false, materiales: [], matEdit: null });
+    pintarPaso1(); pintarPaso2(); recalcular();
+  });
+
+  // ── Mapa (Leaflet + OSRM) ───────────────────────────────────────────────
+  let fleetMap = null, capa = null, ultimoMapa = null, mapaToken = 0, L = null;
+  loadLeaflet().then(Lf => {
+    L = Lf;
+    if (!document.getElementById('quote-fleet-map')) return;
+    fleetMap = L.map('quote-fleet-map').setView([-36.5, -71.5], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, subdomains: 'abc', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Rutas: OSRM' }).addTo(fleetMap);
+    capa = L.layerGroup().addTo(fleetMap);
+    const leyenda = L.control({ position: 'bottomleft' });
+    leyenda.onAdd = () => {
+      const d = L.DomUtil.create('div');
+      d.style.cssText = 'background:rgba(255,255,255,.92);padding:6px 8px;border-radius:6px;font:11px "Hanken Grotesk",Arial;line-height:16px;box-shadow:0 1px 4px rgba(0,0,0,.2)';
+      d.innerHTML = LEYENDA.map(([k, l]) => `<div><span style="display:inline-block;width:18px;height:4px;background:${COL[k]};vertical-align:middle;margin-right:6px;border-radius:2px"></span>${l}</div>`).join('');
+      return d;
+    };
+    leyenda.addTo(fleetMap);
+    if (ultimoMapa) pintarMapa(ultimoMapa.input, ultimoMapa.res);
+  }).catch(err => {
+    console.error('Error al cargar Leaflet:', err);
+    const m = document.getElementById('quote-fleet-map');
+    if (m) m.innerHTML = '<div class="qz-map-empty">Mapa no disponible.</div>';
+  });
+  async function pintarMapa(input, res) {
+    ultimoMapa = { input, res };
+    if (!fleetMap || !capa) return;
+    const token = ++mapaToken;
+    capa.clearLayers();
+    if (!res || !res.ok) return;
+    const cRet = ctx.comunas.get(normComuna(input.comunaRetiro));
+    const cDes = ctx.comunas.get(normComuna(input.comunaDespacho));
+    const gO = ctx.grupoInfo.get(res.cdOrigen), gD = ctx.grupoInfo.get(res.cdDestino), hub = ctx.grupoInfo.get(HUB_GRUPO);
+    const P = (o, nombre, tipo) => (o && o.lat != null && o.lon != null) ? { ll: [Number(o.lat), Number(o.lon)], nombre, tipo } : null;
+    const pRet = (S.ptoRet && S.ptoRet.lat != null) ? P(S.ptoRet, `Retiro: ${S.ptoRet.nombre}`, 'retiro') : P(cRet, `Retiro: ${cRet?.nombre || ''}`, 'retiro');
+    const pO = P(gO, `CD ${gO?.cdNombre || ''}`, 'cd');
+    const pH = P(hub, 'Hub Quilicura', 'cd');
+    const pD = P(gD, `CD ${gD?.cdNombre || ''}`, 'cd');
+    const pDes = (S.ptoDes && S.ptoDes.lat != null) ? P(S.ptoDes, `Entrega: ${S.ptoDes.nombre}`, 'despacho') : P(cDes, `Entrega: ${cDes?.nombre || ''}`, 'despacho');
+    const seg = [];
+    res.tramos.forEach(t => {
+      if (t.key === 'retiro') seg.push([pRet, pO, 'retiro', t]);
+      else if (t.key === 'troncal1') seg.push([pO, res.tramos.some(x => x.key === 'troncal2') ? pH : pD, 'troncal', t]);
+      else if (t.key === 'troncal2') seg.push([pH, pD, 'troncal', t]);
+      else if (t.key === 'troncal_ruta') seg.push([pO, pDes, 'troncal', t]);
+      else if (t.key === 'ultima' && input.retira !== 'CD') seg.push([pD, pDes, 'ultima', t]);
+      else if (['directo', 'directo_camion', 'exclusivo', 'express_directo'].includes(t.key)) seg.push([input.comunaRetiro ? pRet : pO, input.retira === 'CD' ? pD : pDes, 'directo', t]);
+    });
+    const validos = seg.filter(([a, b]) => a && b && (a.ll[0] !== b.ll[0] || a.ll[1] !== b.ll[1]));
+    const paradas = [];
+    validos.forEach(([a, b]) => { [a, b].forEach(p => { if (!paradas.some(x => x.nombre === p.nombre)) paradas.push(p); }); });
+    if (!paradas.length) [pRet, pO, pDes].filter(Boolean).forEach(p => paradas.push(p));
+    const bounds = [];
+    paradas.forEach((p, i) => {
+      const color = p.tipo === 'retiro' ? COL.retiro : p.tipo === 'despacho' ? COL.ultima : '#191c1d';
+      L.marker(p.ll, { icon: L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12],
+        html: `<div style="width:24px;height:24px;border-radius:50%;background:${color};color:#fff;font:bold 12px Arial;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)">${i + 1}</div>` }) })
+        .addTo(capa).bindTooltip(`${i + 1}. ${esc(p.nombre)}`, { direction: 'top', offset: [0, -10] });
+      bounds.push(p.ll);
+    });
+    if (bounds.length > 1) fleetMap.fitBounds(bounds, { padding: [40, 40] });
+    else if (bounds.length === 1) fleetMap.setView(bounds[0], 10);
+    const lineas = validos.map(([a, b, tipo, t]) => L.polyline([a.ll, b.ll], { color: COL[tipo], weight: 3, dashArray: '6 6', opacity: 0.8 })
+      .addTo(capa).bindTooltip(`${esc(t.label)} · ${clp(t.monto)}`, { sticky: true }));
+    const geos = await Promise.all(validos.map(([a, b]) => geometriaRuta(a.ll, b.ll)));
+    if (token !== mapaToken) return;
+    geos.forEach((g, i) => {
+      if (!g) return;
+      const [, , tipo, t] = validos[i];
+      capa.removeLayer(lineas[i]);
+      L.polyline(g, { color: COL[tipo], weight: 5, opacity: 0.85 }).addTo(capa).bindTooltip(`${esc(t.label)} · ${clp(t.monto)}`, { sticky: true });
+      g.forEach(ll => bounds.push(ll));
+    });
+    if (bounds.length > 1) fleetMap.fitBounds(bounds, { padding: [30, 30] });
+  }
+
+  // Marca los campos faltantes cuando el usuario ya empezó a completar
+  container.addEventListener('focusout', () => { if (!S.tocado) { S.tocado = true; } }, { once: true });
+
+  pintarPaso1();
+  pintarPaso2();
+  recalcular();
+  pintarHistorial();
+}
