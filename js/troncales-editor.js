@@ -1,4 +1,4 @@
-import{esc as g,fmt as R}from"./tarifas-ui.js?v=137c69f69b";import{normTxt as T}from"./troncal-tarifas.js?v=cf81c4c325";import{leerFrecuencia as fe}from"./troncales-consulta.js?v=a55e6ab2cc";import{pendiente as me}from"./troncales-comparador.js?v=e52be0d9d3";const be=`
+import{esc as g,fmt as R}from"./tarifas-ui.js?v=27a979606e";import{normTxt as T}from"./troncal-tarifas.js?v=b6cc92d4cb";import{leerFrecuencia as fe}from"./troncales-consulta.js?v=ab89af9f3b";import{pendiente as me}from"./troncales-comparador.js?v=131adc4a5f";const be=`
 .ed-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px}
 .ed-w{background:#fff;border-radius:10px;width:min(860px,100%);height:min(760px,calc(100vh - 32px));display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden;color:var(--sv-ink)}
 .ed-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 24px 12px}

@@ -1,4 +1,4 @@
-import{esc as c,fmt as z,clp as $,parseIn as wt}from"./tarifas-ui.js?v=137c69f69b";import{normTxt as C}from"./troncal-tarifas.js?v=cf81c4c325";const kt=[["suc","Sucursales","store"],["directo","Comunas directo","map"],["adic","Puntos adicionales","add_location_alt"],["retiros","Retiros RM","factory"],["transp","Transportistas","badge"]],Tt=new Set(kt.map(m=>m[0])),St=`
+import{esc as c,fmt as z,clp as $,parseIn as wt}from"./tarifas-ui.js?v=27a979606e";import{normTxt as C}from"./troncal-tarifas.js?v=b6cc92d4cb";const kt=[["suc","Sucursales","store"],["directo","Comunas directo","map"],["adic","Puntos adicionales","add_location_alt"],["retiros","Retiros RM","factory"],["transp","Transportistas","badge"]],Tt=new Set(kt.map(m=>m[0])),St=`
 .cq-wrap{display:grid;grid-template-columns:minmax(290px,360px) minmax(0,1fr);gap:16px;height:calc(100vh - 232px);min-height:480px}
 .cq-wrap.con-barra{height:calc(100vh - 312px)}
 .cq-col{background:#fff;border:1px solid var(--sv-line);border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
